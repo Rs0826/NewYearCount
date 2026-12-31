@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新年カウントダウン</title>
+    <!-- Tailwind CSSの読み込み -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Inter & Noto Sans JP) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Sans+JP:wght@300;400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background: radial-gradient(circle at 20% 20%, #1c1917 0%, #0c0a09 100%);
+            color: #fafaf9;
+            overflow-x: hidden;
+        }
+
+        /* オシャレで見やすい数字用モダン・サンセリフフォント */
+        .font-display {
+            font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        }
+
+        /* 数字の等幅表示でカウントダウン時のガタつきを防止 */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 柔らかいアンビエント光彩（シャンパンゴールド系） */
+        .ambient-glow {
+            background: radial-gradient(circle, rgba(214, 185, 134, 0.14) 0%, rgba(168, 138, 100, 0.05) 45%, transparent 70%);
+        }
+
+        /* カスタムラジオボタンのスタイル（上品なシャンパンゴールド） */
+        .custom-radio {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border: 1.5px solid #a8a29e;
+            border-radius: 50%;
+            outline: none;
+            cursor: pointer;
+            position: relative;
+            transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .custom-radio:checked {
+            border-color: #e5cfa8;
+            background-color: #e5cfa8;
+            box-shadow: 0 0 12px rgba(229, 207, 168, 0.4);
+        }
+
+        .custom-radio:checked::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #1c1917;
+        }
+
+        /* モーダルアニメーション */
+        .modal-enter {
+            animation: fadeInScale 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        /* プログレスバーの柔らかいシマーアニメーション */
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        .progress-shimmer::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+            animation: shimmer 3s infinite;
+        }
+
+        /* 浮遊する光の粒子（ダスト・ボケ風） */
+        @keyframes floatSoft {
+            0% { transform: translateY(0) translateX(0); opacity: 0; }
+            25% { opacity: 0.45; }
+            75% { opacity: 0.45; }
+            100% { transform: translateY(-90vh) translateX(20px); opacity: 0; }
+        }
+        .particle {
+            position: fixed;
+            bottom: -20px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(235, 215, 178, 0.7) 0%, transparent 70%);
+            pointer-events: none;
+            animation: floatSoft linear infinite;
+        }
+
+        /* 新年お祝い演出用のアニメーション */
+        @keyframes celebrationReveal {
+            0% { opacity: 0; transform: scale(0.88) translateY(20px); filter: blur(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+        }
+        .celebration-enter {
+            animation: celebrationReveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes goldShimmerText {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .text-gold-shimmer {
+            background: linear-gradient(120deg, #e5cfa8, #fff8eb, #c5a059, #fff8eb, #e5cfa8);
+            background-size: 250% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: goldShimmerText 4s ease infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 sm:p-8 relative">
+
+    <!-- 新年演出中のみ右上に表示される「了解した」ボタン -->
+    <button id="dismiss-celebration-btn" type="button" class="hidden fixed top-4 right-4 sm:top-6 sm:right-6 z-40 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.08] hover:bg-[#e5cfa8]/25 active:scale-95 border border-[#e5cfa8]/40 text-[#e5cfa8] text-xs font-medium tracking-wider backdrop-blur-md shadow-lg transition-all duration-300 cursor-pointer">
+        <span>✓</span>
+        <span>了解した</span>
+    </button>
+
+    <!-- 新年演出用フルスクリーン花火キャンバス -->
+    <canvas id="fireworks-canvas" class="fixed inset-0 z-30 pointer-events-none hidden"></canvas>
+
+    <!-- 背景の浮遊パーティクル（JSで生成） -->
+    <div id="particles-container" class="fixed inset-0 pointer-events-none overflow-hidden"></div>
+
+    <!-- 背景の装飾オーラ（柔らかい温かみのある光） -->
+    <div class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] sm:w-[820px] h-[360px] sm:h-[620px] ambient-glow rounded-full blur-[80px] pointer-events-none"></div>
+
+    <!-- メインコンテナ -->
+    <main class="w-full max-w-4xl z-10 flex flex-col items-center space-y-8 sm:space-y-12">
+        
+        <!-- ヘッダーエリア -->
+        <div class="text-center space-y-3">
+            <p class="text-[11px] sm:text-xs font-medium tracking-[0.35em] text-[#e5cfa8]/80 uppercase">Countdown to New Year</p>
+            <div class="inline-flex items-center gap-2.5 px-5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-200 text-xs sm:text-sm font-normal tracking-widest backdrop-blur-md">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#e5cfa8]"></span>
+                <span id="target-year-badge">2027年まで</span>
+            </div>
+        </div>
+
+        <!-- カウントダウン表示カード（エレガントなすりガラスデザイン） -->
+        <div class="w-full relative">
+            <div class="relative w-full bg-white/[0.03] backdrop-blur-2xl border border-white/[0.09] rounded-[32px] p-6 sm:p-12 md:p-14 shadow-[0_24px_80px_rgba(0,0,0,0.45)] flex flex-col items-center justify-center min-h-[240px] sm:min-h-[300px]">
+                
+                <!-- 残り時間表示エリア（JSで動的に更新） -->
+                <div id="countdown-display" class="text-center w-full tabular-nums">
+                    <!-- ここにカウントダウンが描画されます -->
+                </div>
+
+                <!-- 今年の進捗プログレスバー -->
+                <div class="w-full max-w-2xl mt-10 sm:mt-14 space-y-3">
+                    <div class="flex justify-between items-center text-xs sm:text-sm font-light tracking-wider">
+                        <span id="progress-label" class="text-stone-400">2026年の進捗</span>
+                        <span id="progress-percent" class="text-[#e5cfa8] font-medium tabular-nums">0.0000%</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-white/[0.08] rounded-full overflow-hidden">
+                        <div id="progress-bar" class="relative h-full bg-gradient-to-r from-[#b89b6e] via-[#e5cfa8] to-[#f5ead4] rounded-full transition-all duration-300 ease-out overflow-hidden progress-shimmer" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 表示設定を開くボタン -->
+        <button id="open-settings-btn" type="button" class="group relative inline-flex items-center gap-3 px-7 py-3 rounded-full bg-white/[0.04] hover:bg-white/[0.09] active:scale-95 border border-white/15 hover:border-[#e5cfa8]/40 text-stone-200 text-sm font-normal tracking-wider shadow-lg transition-all duration-300 cursor-pointer backdrop-blur-md">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-[#e5cfa8] group-hover:rotate-45 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>表示設定：<span id="current-mode-text" class="text-[#e5cfa8] font-medium">標準</span></span>
+        </button>
+
+    </main>
+
+    <!-- 表示設定モーダル -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 backdrop-blur-md p-4">
+        <div class="w-full max-w-md bg-[#1c1917]/95 rounded-[28px] shadow-2xl border border-white/10 overflow-hidden modal-enter">
+            
+            <!-- ラジオボタンリスト -->
+            <div class="divide-y divide-white/[0.07]" role="radiogroup" aria-label="表示形式の設定">
+                
+                <!-- 標準 -->
+                <label class="flex items-center justify-between px-6 py-5 cursor-pointer hover:bg-white/[0.04] transition-colors">
+                    <span class="text-base sm:text-lg font-medium text-stone-100 pr-4">標準 (自動: 年/月/日/時/分/秒)</span>
+                    <input type="radio" name="displayMode" value="standard" class="custom-radio" checked>
+                </label>
+
+                <!-- 月のみ -->
+                <label class="flex items-center justify-between px-6 py-5 cursor-pointer hover:bg-white/[0.04] transition-colors">
+                    <span class="text-base sm:text-lg font-medium text-stone-100 pr-4">月のみ (例: 4.2ヶ月)</span>
+                    <input type="radio" name="displayMode" value="months" class="custom-radio">
+                </label>
+
+                <!-- 日のみ -->
+                <label class="flex items-center justify-between px-6 py-5 cursor-pointer hover:bg-white/[0.04] transition-colors">
+                    <span class="text-base sm:text-lg font-medium text-stone-100 pr-4">日のみ (例: 120日)</span>
+                    <input type="radio" name="displayMode" value="days" class="custom-radio">
+                </label>
+
+                <!-- 時間のみ -->
+                <label class="flex items-center justify-between px-6 py-5 cursor-pointer hover:bg-white/[0.04] transition-colors">
+                    <span class="text-base sm:text-lg font-medium text-stone-100 pr-4">時間のみ (例: 2,880時間)</span>
+                    <input type="radio" name="displayMode" value="hours" class="custom-radio">
+                </label>
+
+                <!-- 分のみ -->
+                <label class="flex items-center justify-between px-6 py-5 cursor-pointer hover:bg-white/[0.04] transition-colors">
+                    <span class="text-base sm:text-lg font-medium text-stone-100 pr-4">分のみ (例: 172,800分)</span>
+                    <input type="radio" name="displayMode" value="minutes" class="custom-radio">
+                </label>
+
+                <!-- 秒のみ -->
+                <label class="flex items-center justify-between px-6 py-5 cursor-pointer hover:bg-white/[0.04] transition-colors">
+                    <span class="text-base sm:text-lg font-medium text-stone-100 pr-4">秒のみ (例: 10,368,000秒)</span>
+                    <input type="radio" name="displayMode" value="seconds" class="custom-radio">
+                </label>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 状態管理（初期表示は「標準」）
+        let currentMode = 'standard';
+        let hasCelebrated = false;
+        let celebrationDismissed = false;
+        let isCelebrationRendered = false;
+        let fireworksIntervalId = null;
+        let fireworksAnimationId = null;
+
+        // モード名の日本語ラベルマップ
+        const modeLabels = {
+            standard: '標準',
+            months: '月のみ',
+            days: '日のみ',
+            hours: '時間のみ',
+            minutes: '分のみ',
+            seconds: '秒のみ'
+        };
+
+        // DOM要素の取得
+        const countdownDisplay = document.getElementById('countdown-display');
+        const targetYearBadge = document.getElementById('target-year-badge');
+        const progressLabel = document.getElementById('progress-label');
+        const progressPercent = document.getElementById('progress-percent');
+        const progressBar = document.getElementById('progress-bar');
+        const openSettingsBtn = document.getElementById('open-settings-btn');
+        const currentModeText = document.getElementById('current-mode-text');
+        const settingsModal = document.getElementById('settings-modal');
+        const radioInputs = document.querySelectorAll('input[name="displayMode"]');
+        const dismissBtn = document.getElementById('dismiss-celebration-btn');
+        const fireworksCanvas = document.getElementById('fireworks-canvas');
+        const fwCtx = fireworksCanvas.getContext('2d');
+
+        /**
+         * カウントダウンとプログレスバーを更新する関数
+         */
+        function updateCountdown() {
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const nextYear = currentYear + 1;
+
+            // 今年の開始日時と来年の開始日時
+            const startOfYear = new Date(currentYear, 0, 1, 0, 0, 0, 0);
+            const targetDate = new Date(nextYear, 0, 1, 0, 0, 0, 0);
+
+            // 残りミリ秒と今年の総ミリ秒
+            const diffMs = Math.max(0, targetDate - now);
+            const totalYearMs = targetDate - startOfYear;
+            const elapsedMs = now - startOfYear;
+
+            // ラベルの更新
+            targetYearBadge.textContent = `${nextYear}年まで`;
+            progressLabel.textContent = `${currentYear}年の進捗`;
+
+            // 進捗率の計算
+            const progress = Math.min(100, Math.max(0, (elapsedMs / totalYearMs) * 100));
+            // 新年を迎えた場合の表示（1月1日 00:00〜、かつ「了解した」が押されていない間）
+            if (!celebrationDismissed && (diffMs === 0 || (now.getMonth() === 0 && now.getDate() === 1 && now.getHours() === 0 && now.getMinutes() < 5))) {
+                const celebrateYear = diffMs === 0 ? nextYear : currentYear;
+                if (!hasCelebrated) {
+                    hasCelebrated = true;
+                    dismissBtn.classList.remove('hidden');
+                    startFireworks();
+                }
+                renderCelebration(celebrateYear);
+                return;
+            }
+
+            // 通常表示時のプログレスバーとパーセントを更新
+            progressPercent.textContent = `${progress.toFixed(4)}%`;
+            progressBar.style.width = `${progress}%`;
+
+            // 通常表示に戻す際にフラグをリセット
+            isCelebrationRendered = false;
+            // 選択された表示モードに応じてレンダリング
+            const totalSeconds = diffMs / 1000;
+            const totalMinutes = totalSeconds / 60;
+            const totalHours = totalMinutes / 60;
+            const totalDays = totalHours / 24;
+            const totalMonths = totalDays / 30.4375; // 1ヶ月の平均日数
+
+            if (currentMode === 'standard') {
+                // 標準表示（自動: ヶ月/日/時/分/秒）
+                // 月末（31日など）でも計算がズレない安全な方法で各単位を算出
+                let remDate = new Date(now);
+                let months = 0;
+                while (true) {
+                    const nextMonth = new Date(remDate.getFullYear(), remDate.getMonth() + 1, Math.min(remDate.getDate(), new Date(remDate.getFullYear(), remDate.getMonth() + 2, 0).getDate()), remDate.getHours(), remDate.getMinutes(), remDate.getSeconds(), remDate.getMilliseconds());
+                    if (nextMonth <= targetDate) {
+                        months++;
+                        remDate = nextMonth;
+                    } else {
+                        break;
+                    }
+                }
+                const remMs = Math.max(0, targetDate - remDate);
+                const days = Math.floor(remMs / (1000 * 60 * 60 * 24));
+                const hours = Math.floor((remMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const minutes = Math.floor((remMs % (1000 * 60 * 60)) / (1000 * 60));
+                const seconds = Math.floor((remMs % (1000 * 60)) / 1000);
+
+                // 0でない大きな単位から表示を組み立て
+                const units = [];
+                if (months > 0) units.push({ value: months, label: 'ヶ月' });
+                if (months > 0 || days > 0) units.push({ value: days, label: '日' });
+                if (months > 0 || days > 0 || hours > 0) units.push({ value: String(hours).padStart(2, '0'), label: '時間' });
+                if (months > 0 || days > 0 || hours > 0 || minutes > 0) units.push({ value: String(minutes).padStart(2, '0'), label: '分' });
+                units.push({ value: String(seconds).padStart(2, '0'), label: '秒' });
+
+                countdownDisplay.innerHTML = `
+                    <div class="flex flex-wrap items-end justify-center gap-x-4 gap-y-5 sm:gap-x-7 sm:gap-y-6">
+                        ${units.map((u, idx) => `
+                            <div class="flex items-baseline gap-1.5 sm:gap-2">
+                                <span class="font-display text-5xl sm:text-6xl md:text-7xl font-semibold text-stone-50 tracking-tight leading-none">${u.value}</span>
+                                <span class="text-xs sm:text-sm font-normal text-[#e5cfa8]/90 tracking-widest">${u.label}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (currentMode === 'months') {
+                renderSingleUnit(totalMonths.toFixed(1), 'ヶ月', `正確には ${totalMonths.toFixed(4)}ヶ月`);
+            } else if (currentMode === 'days') {
+                renderSingleUnit(Math.floor(totalDays).toLocaleString(), '日', `正確には ${totalDays.toFixed(3)}日`);
+            } else if (currentMode === 'hours') {
+                renderSingleUnit(Math.floor(totalHours).toLocaleString(), '時間', `正確には ${totalHours.toFixed(2)}時間`);
+            } else if (currentMode === 'minutes') {
+                renderSingleUnit(Math.floor(totalMinutes).toLocaleString(), '分', `正確には ${totalMinutes.toFixed(2)}分`);
+            } else if (currentMode === 'seconds') {
+                renderSingleUnit(Math.floor(totalSeconds).toLocaleString(), '秒', null);
+            }
+        }
+
+        /**
+         * 新年お祝い時の表示をレンダリング（アニメーションは最初の1回だけ実行）
+         */
+        function renderCelebration(year) {
+            targetYearBadge.textContent = `A HAPPY NEW YEAR`;
+            progressLabel.textContent = `${year - 1}年の進捗`;
+            progressPercent.textContent = `100.0000%`;
+            progressBar.style.width = `100%`;
+
+            // すでに描画済みならDOMを書き換えない（カードが何度もアニメーションしないようにする）
+            if (isCelebrationRendered) return;
+            isCelebrationRendered = true;
+
+            countdownDisplay.innerHTML = `
+                <div class="celebration-enter flex flex-col items-center space-y-4 py-2">
+                    <p class="text-xs sm:text-sm tracking-[0.45em] text-[#e5cfa8]/90 uppercase font-medium">Happy New Year</p>
+                    <div class="font-display text-6xl sm:text-8xl font-bold text-gold-shimmer tracking-tight leading-none drop-shadow-[0_0_24px_rgba(229,207,168,0.35)]">
+                        ${year}
+                    </div>
+                    <p class="text-sm sm:text-base text-stone-200 font-light tracking-[0.2em] pt-2">
+                        あけましておめでとうございます
+                    </p>
+                    <div class="pt-3">
+                        <span class="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-[#e5cfa8]/10 border border-[#e5cfa8]/30 text-[#e5cfa8] text-xs tracking-widest">
+                            <span>✦</span>
+                            <span>素敵な一年になりますように</span>
+                            <span>✦</span>
+                        </span>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * 花火＆シャンパンゴールドのパーティクル演出エンジン
+         */
+        let fwParticles = [];
+        let fwRockets = [];
+        const goldPalette = ['#fff8eb', '#e5cfa8', '#d4af37', '#f5e1c0', '#c5a059', '#ffffff'];
+
+        function resizeFireworksCanvas() {
+            fireworksCanvas.width = window.innerWidth;
+            fireworksCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeFireworksCanvas);
+
+        function launchRocket() {
+            const x = Math.random() * fireworksCanvas.width * 0.8 + fireworksCanvas.width * 0.1;
+            const targetY = Math.random() * fireworksCanvas.height * 0.42 + fireworksCanvas.height * 0.12;
+            fwRockets.push({
+                x,
+                y: fireworksCanvas.height + 10,
+                vy: -(Math.random() * 4 + 9),
+                targetY,
+                color: goldPalette[Math.floor(Math.random() * goldPalette.length)]
+            });
+        }
+
+        function explodeRocket(x, y, baseColor) {
+            const count = 65 + Math.floor(Math.random() * 35);
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+                const speed = Math.random() * 4.5 + 1.5;
+                fwParticles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    alpha: 1,
+                    decay: Math.random() * 0.014 + 0.008,
+                    size: Math.random() * 2.5 + 1.2,
+                    color: Math.random() > 0.3 ? baseColor : goldPalette[Math.floor(Math.random() * goldPalette.length)]
+                });
+            }
+        }
+
+        function animateFireworks() {
+            fwCtx.globalCompositeOperation = 'destination-out';
+            fwCtx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+            fwCtx.fillRect(0, 0, fireworksCanvas.width, fireworksCanvas.height);
+
+            fwCtx.globalCompositeOperation = 'lighter';
+
+            // ロケットの更新と描画
+            for (let i = fwRockets.length - 1; i >= 0; i--) {
+                const r = fwRockets[i];
+                r.y += r.vy;
+                fwCtx.beginPath();
+                fwCtx.arc(r.x, r.y, 2.5, 0, Math.PI * 2);
+                fwCtx.fillStyle = r.color;
+                fwCtx.fill();
+
+                if (r.y <= r.targetY) {
+                    explodeRocket(r.x, r.y, r.color);
+                    fwRockets.splice(i, 1);
+                }
+            }
+
+            // 火花の更新と描画
+            for (let i = fwParticles.length - 1; i >= 0; i--) {
+                const p = fwParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.05; // 重力
+                p.vx *= 0.985;
+                p.vy *= 0.985;
+                p.alpha -= p.decay;
+
+                if (p.alpha <= 0) {
+                    fwParticles.splice(i, 1);
+                    continue;
+                }
+
+                fwCtx.globalAlpha = p.alpha;
+                fwCtx.beginPath();
+                fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                fwCtx.fillStyle = p.color;
+                fwCtx.fill();
+            }
+            fwCtx.globalAlpha = 1;
+
+            fireworksAnimationId = requestAnimationFrame(animateFireworks);
+        }
+
+        function startFireworks() {
+            resizeFireworksCanvas();
+            fireworksCanvas.classList.remove('hidden');
+            fwParticles = [];
+            fwRockets = [];
+            // 最初の3発を連続で打ち上げ、その後もずっと打ち上げ続ける
+            launchRocket();
+            setTimeout(launchRocket, 350);
+            setTimeout(launchRocket, 750);
+            if (!fireworksAnimationId) {
+                animateFireworks();
+            }
+            if (!fireworksIntervalId) {
+                fireworksIntervalId = setInterval(() => {
+                    if (Math.random() > 0.25) launchRocket();
+                }, 900);
+            }
+        }
+
+        function stopFireworks() {
+            if (fireworksAnimationId) {
+                cancelAnimationFrame(fireworksAnimationId);
+                fireworksAnimationId = null;
+            }
+            if (fireworksIntervalId) {
+                clearInterval(fireworksIntervalId);
+                fireworksIntervalId = null;
+            }
+            fwParticles = [];
+            fwRockets = [];
+            fwCtx.clearRect(0, 0, fireworksCanvas.width, fireworksCanvas.height);
+            fireworksCanvas.classList.add('hidden');
+        }
+
+        // 右上の「了解した」ボタンが押されたら演出を終了してカウントダウンに戻る
+        dismissBtn.addEventListener('click', () => {
+            celebrationDismissed = true;
+            isCelebrationRendered = false;
+            dismissBtn.classList.add('hidden');
+            stopFireworks();
+            updateCountdown();
+        });
+
+        /**
+         * 単一単位モードのHTMLを描画するヘルパー関数
+         * exactText が渡された場合は「正確には ○○」のサブ表示を行う
+         */
+        function renderSingleUnit(valueStr, unitLabel, exactText = null) {
+            const exactHtml = exactText ? `
+                <div class="mt-6 inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-300 text-xs sm:text-sm font-light tracking-wider">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#e5cfa8]"></span>
+                    <span>${exactText}</span>
+                </div>
+            ` : '';
+
+            countdownDisplay.innerHTML = `
+                <div class="flex flex-col items-center">
+                    <div class="inline-flex flex-wrap items-baseline justify-center gap-2.5 sm:gap-4 px-4 sm:px-8 py-2">
+                        <span class="font-display text-6xl sm:text-7xl md:text-8xl font-semibold text-stone-50 tracking-tight break-all leading-none">${valueStr}</span>
+                        <span class="text-lg sm:text-2xl font-light text-[#e5cfa8] shrink-0 tracking-widest">${unitLabel}</span>
+                    </div>
+                    ${exactHtml}
+                </div>
+            `;
+        }
+
+        /**
+         * 背景の浮遊ネオンパーティクルを生成する関数
+         */
+        function createParticles() {
+            const container = document.getElementById('particles-container');
+            if (!container) return;
+            const count = 24;
+            for (let i = 0; i < count; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                const size = Math.random() * 4 + 2;
+                p.style.width = `${size}px`;
+                p.style.height = `${size}px`;
+                p.style.left = `${Math.random() * 100}%`;
+                p.style.animationDuration = `${Math.random() * 10 + 8}s`;
+                p.style.animationDelay = `${Math.random() * 10}s`;
+                container.appendChild(p);
+            }
+        }
+
+        /**
+         * モーダルの開閉処理
+         */
+        function openModal() {
+            settingsModal.classList.remove('hidden');
+            settingsModal.classList.add('flex');
+        }
+
+        function closeModal() {
+            settingsModal.classList.add('hidden');
+            settingsModal.classList.remove('flex');
+        }
+
+        // イベントリスナーの登録
+        openSettingsBtn.addEventListener('click', openModal);
+
+        // モーダル背景タップで閉じる
+        settingsModal.addEventListener('click', (e) => {
+            if (e.target === settingsModal) {
+                closeModal();
+            }
+        });
+
+        // ラジオボタン変更・選択時の処理（すでに選択済みの項目をクリックしても閉じるように改善）
+        radioInputs.forEach(input => {
+            input.addEventListener('click', (e) => {
+                currentMode = e.target.value;
+                currentModeText.textContent = modeLabels[currentMode];
+                updateCountdown();
+                // 選択のフィードバックが見えてから自動で閉じる
+                setTimeout(closeModal, 120);
+            });
+        });
+
+        // 初回実行と1秒ごとの定期更新
+        window.onload = function() {
+            createParticles();
+            updateCountdown();
+            setInterval(updateCountdown, 1000);
+        };
+    </script>
+</body>
+</html>
